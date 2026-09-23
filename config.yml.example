@@ -1,0 +1,24 @@
+# Copy to config.yml and edit:
+#   cp backend/config.yml.example backend/config.yml
+#
+# Start the full stack from the repo root:
+#   docker compose up --build
+
+django:
+  secret_key: change-me-to-a-long-random-string
+  # Production only:
+  # allowed_hosts:
+  #   - api.example.com
+  # cors_allowed_origins:
+  #   - https://app.example.com
+
+oracle:
+  # Must match APP_USER / APP_USER_PASSWORD in docker-compose.yml
+  user: warehouse_app
+  password: ChangeMeApp_123
+  # Used when Django runs on the host. Inside Compose, ORACLE_CONNECTION_STRING
+  # is set to oracle:1521/FREEPDB1 automatically.
+  connection_string: localhost:1521/FREEPDB1
+  pool:
+    min: 1
+    max: 10
