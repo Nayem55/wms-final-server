@@ -146,8 +146,17 @@ def sales_reports_list(request):
 @permission_classes([IsAuthenticated])
 def sales_reports_user(request, user_id):
     month = request.query_params.get("month")
+    start_date = request.query_params.get("startDate") or request.query_params.get("start_date")
+    end_date = request.query_params.get("endDate") or request.query_params.get("end_date")
+    if not str(user_id).isdigit():
+        return Response([])
     qs = Sale.objects.filter(user_id=user_id).select_related("outlet").prefetch_related("lines__product")
-    if month:
+    if start_date and end_date:
+        qs = qs.filter(
+            sale_date__gte=_parse_query_date(start_date),
+            sale_date__lte=_parse_query_date(end_date),
+        )
+    elif month:
         qs = qs.filter(sale_date__startswith=month)
     return Response([_sale_doc(s) for s in qs])
 
@@ -171,6 +180,9 @@ def add_sale_report(request):
                 "mrp": p.get("mrp", 0),
             }
         )
+    customer = data.get("customer", "")
+    if isinstance(customer, dict):
+        customer = customer.get("name") or customer.get("phone") or ""
     SaleService.create(
         outlet=outlet,
         user=user,
@@ -181,11 +193,11 @@ def add_sale_report(request):
         zone=data.get("zone", ""),
         route=data.get("route", ""),
         memo=data.get("memo", ""),
-        sale_date=data.get("sale_date") or timezone.localdate(),
-        total_tp=data.get("total_tp"),
-        total_dp=data.get("total_dp"),
-        total_mrp=data.get("total_mrp"),
-        customer=data.get("customer", ""),
+        sale_date=_parse_query_date(data.get("sale_date")) or timezone.localdate(),
+        total_tp=_d(data.get("total_tp") or 0),
+        total_dp=_d(data.get("total_dp") or 0),
+        total_mrp=_d(data.get("total_mrp") or 0),
+        customer=customer,
         lines_data=lines,
     )
     return Response({"message": "Outlet stock and sales report updated successfully"})
@@ -323,9 +335,7 @@ def daily_sales(request):
 
 # ---------- targets (nested) ----------
 
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
-def targets_bulk(request):
+def _targets_bulk_response(request):
     items = request.data.get("targets") or request.data.get("items") or []
     for raw in items:
         UserTarget.objects.update_or_create(
@@ -337,10 +347,16 @@ def targets_bulk(request):
     return Response({"message": "Bulk update successful", "modifiedCount": len(items)})
 
 
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def targets_bulk(request):
+    return _targets_bulk_response(request)
+
+
 @api_view(["PUT"])
 @permission_classes([IsAuthenticated])
 def targets_bulk_update(request):
-    return targets_bulk(request)
+    return _targets_bulk_response(request)
 
 
 @api_view(["GET"])
@@ -742,9 +758,7 @@ def api_opening_due(request):
     )
 
 
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
-def detailed_stock_transactions(request):
+def _detailed_stock_transactions_response(request):
     qs = StockTransaction.objects.select_related("product", "outlet")
     start_date = _parse_query_date(request.query_params.get("startDate"))
     end_date = _parse_query_date(request.query_params.get("endDate"))
@@ -784,8 +798,14 @@ def detailed_stock_transactions(request):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+def detailed_stock_transactions(request):
+    return _detailed_stock_transactions_response(request)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def api_stock_transactions_report(request):
-    return detailed_stock_transactions(request)
+    return _detailed_stock_transactions_response(request)
 
 
 @api_view(["GET"])
