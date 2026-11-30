@@ -837,6 +837,7 @@ def api_area_stock_movement(request):
         area_value=request.query_params.get("areaValue") or request.query_params.get("area_value"),
         start_date=start,
         end_date=end,
+        include_details=request.query_params.get("includeDetails") == "true",
     )
     return Response({"success": True, "data": data})
 

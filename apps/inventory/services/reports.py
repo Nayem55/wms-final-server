@@ -9,6 +9,11 @@ from apps.inventory.services.stock import StockService, _d
 from apps.outlets.models import Outlet, get_canonical_warehouses
 
 
+MOVEMENT_DETAIL_FIELDS = (
+    "primaryStocks", "secondarySales", "returnReturns", "marketReturnTransfers", "officeReturnTransfers",
+)
+
+
 class ReportService:
     @staticmethod
     def calculated_opening(*, outlet_name: str, end_date) -> list[dict]:
@@ -98,6 +103,7 @@ class ReportService:
                 "invoice": t.invoice_no or "",
                 "partyName": t.party_name or "",
                 "productName": t.product.name if t.product_id else "",
+                "outlet": outlet.name,
                 "source": t.transferred_from or "",
                 "destination": t.transferred_to or "",
             })
@@ -153,7 +159,7 @@ class ReportService:
 
     @classmethod
     def area_stock_movement(
-        cls, *, area_type: str, area_value: str, start_date, end_date
+        cls, *, area_type: str, area_value: str, start_date, end_date, include_details: bool = False
     ) -> list[dict]:
         if not area_type or not start_date or not end_date:
             return []
@@ -161,12 +167,7 @@ class ReportService:
             area_type.lower() == "warehouse" and str(area_value).upper() == "ALL"
         )
         if all_warehouses:
-            names = list(
-                dict.fromkeys(
-                    list(get_canonical_warehouses())
-                    + list(Outlet.objects.values_list("name", flat=True))
-                )
-            )
+            names = get_canonical_warehouses()
         else:
             field_map = {"ASM": "asm", "RSM": "rsm", "Zone": "zone", "SOM": "som"}
             field = field_map.get(area_type)
@@ -212,6 +213,9 @@ class ReportService:
                     "closing",
                 ):
                     c[k] += _d(row[k])
+                if include_details:
+                    for field in MOVEMENT_DETAIL_FIELDS:
+                        c.setdefault(field, []).extend(row[field])
         result = list(combined.values())
         for r in result:
             for k in ("openingStock", "primary", "secondary", "return", "marketReturn", "officeReturn", "closing"):
