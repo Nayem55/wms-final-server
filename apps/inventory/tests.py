@@ -15,7 +15,7 @@ from apps.inventory.services.assistant import (
     resolve_question,
     stock_answer,
 )
-from apps.inventory.services.conversation import checked_lookup
+from apps.inventory.services.conversation import checked_lookup, preserve_lookup_scope
 from apps.inventory.services.stock import StockService
 from apps.outlets.models import Outlet
 
@@ -24,6 +24,26 @@ class AssistantLanguageTests(SimpleTestCase):
     products = [(1, "Product A", "PROD-A"), (2, "Product B", "PROD-B")]
     warehouses = {1: "Warehouse A", 2: "Warehouse B"}
     today = date(2026, 11, 30)
+
+    def test_scope_from_previous_lookup_is_preserved_on_date_correction(self):
+        lookup = preserve_lookup_scope(
+            "Show closing stock for Product A as of 2026-12-01",
+            "and what was it on 2026-12-01?",
+            "Show current stock for Product A in Warehouse B",
+            self.products, self.warehouses, self.today,
+        )
+        self.assertIn("Warehouse B", lookup)
+        self.assertIn("2026-12-01", lookup)
+
+    def test_explicit_warehouse_in_correction_is_not_overridden(self):
+        lookup = preserve_lookup_scope(
+            "Show current stock for Product A in Warehouse A",
+            "no, just Warehouse A",
+            "Show current stock for Product A in Warehouse B",
+            self.products, self.warehouses, self.today,
+        )
+        self.assertIn("Warehouse A", lookup)
+        self.assertNotIn("in Warehouse B", lookup)
 
     def test_warehouse_product_question_lists_recorded_closing_quantities(self):
         question, _ = resolve_question(
